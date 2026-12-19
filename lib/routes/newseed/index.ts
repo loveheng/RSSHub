@@ -1,8 +1,9 @@
-import { Route } from '@/types';
+import { load } from 'cheerio';
 
+import type { Route } from '@/types';
 import cache from '@/utils/cache';
 import got from '@/utils/got';
-import { load } from 'cheerio';
+import { parseDate } from '@/utils/time';
 
 export const route: Route = {
     path: '/latest',
@@ -33,7 +34,7 @@ async function handler() {
             const image = element.find('.img img').attr('src');
             const info = element.find('.info');
             const author = info.find('.author a').text();
-            const pubDate = info.find('.date').text();
+            const pubDate = parseDate(info.find('.date').text(), 8);
             const tags = element
                 .find('.tag a')
                 .toArray()

@@ -1,12 +1,9 @@
-import { Route } from '@/types';
-
-import cache from '@/utils/cache';
-import got from '@/utils/got';
 import { load } from 'cheerio';
-import timezone from '@/utils/timezone';
-import { parseDate, parseRelativeDate } from '@/utils/parse-date';
-import { art } from '@/utils/render';
-import path from 'node:path';
+
+import type { DataItem, Route } from '@/types';
+import got from '@/utils/got';
+
+import { extractForumThreadDates, getEntryDetails } from './utils';
 
 export const route: Route = {
     path: '/all/:id?',
@@ -23,15 +20,15 @@ export const route: Route = {
     },
     radar: [
         {
-            source: ['m.hupu.com/:category', 'm.hupu.com/'],
-            target: '/:category',
+            source: ['bbs.hupu.com/topic-daily'],
+            target: '/all/topic-daily',
         },
     ],
     name: '热帖',
     maintainers: ['nczitzk'],
     handler,
     description: `::: tip
-  更多热帖版面参见 [论坛](https://bbs.hupu.com)
+更多热帖版面参见 [论坛](https://bbs.hupu.com)
 :::`,
 };
 
@@ -47,53 +44,21 @@ async function handler(ctx) {
     });
 
     const $ = load(response.data);
+    const threadDates = extractForumThreadDates($);
 
     let items = $('div.t-info > a, a.p-title')
         .toArray()
-        .map((item) => {
-            item = $(item);
+        .map((item): DataItem => {
+            const $item = $(item);
 
             return {
-                title: item.text(),
-                link: `https://m.hupu.com/bbs${item.attr('href')}`,
-                pubDate: timezone(parseDate(item.parent().parent().find('.post-time').text(), 'MM-DD HH:mm'), +8),
+                title: $item.text(),
+                link: `https://m.hupu.com/bbs${$item.attr('href')}`,
+                pubDate: threadDates.get($item.attr('href')!),
             };
         });
 
-    items = await Promise.all(
-        items.map((item) =>
-            cache.tryGet(item.link, async () => {
-                try {
-                    const detailResponse = await got({
-                        method: 'get',
-                        url: item.link,
-                    });
-
-                    const content = load(detailResponse.data);
-
-                    const videos = [];
-
-                    content('.hupu-post-video').each(function () {
-                        videos.push({
-                            source: content(this).attr('src'),
-                            poster: content(this).attr('poster'),
-                        });
-                    });
-
-                    item.author = content('.bbs-user-wrapper-content-name-span').first().text();
-                    item.pubDate = item.pubDate ?? timezone(parseRelativeDate(content('.second-line-user-info').first().text()), +8);
-                    item.description = art(path.join(__dirname, 'templates/description.art'), {
-                        videos,
-                        description: content('.bbs-content').first().html(),
-                    });
-                } catch {
-                    // no-empty
-                }
-
-                return item;
-            })
-        )
-    );
+    items = await Promise.all(items.map((item) => getEntryDetails(item)));
 
     return {
         title: `虎扑社区 - ${$('.middle-title, .bbs-sl-web-intro-detail-title').text()}`,
