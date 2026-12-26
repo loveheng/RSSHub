@@ -1,14 +1,15 @@
 import { load } from 'cheerio';
-import got from '@/utils/got';
-import { parseDate } from '@/utils/parse-date';
 
-async function loadArticle(link) {
+import got from '@/utils/got';
+import { parseDate } from '@/utils/time';
+
+export const loadArticle = async (link) => {
     const resp = await got(link);
     const article = load(resp.body);
 
     const title = article('title')
         .text()
-        .replace('BaoBua.Com:', '')
+        .replace('BaoBua.Net:', '')
         .replace(/\| Page \d+\/\d+/, '')
         .trim();
     const totalPagesRegex = /Page \d+\/(\d+)/;
@@ -22,7 +23,7 @@ async function loadArticle(link) {
         pubDate = parseDate(jsonData.datePublished);
     }
 
-    const contentDiv = article('.contentme2');
+    const contentDiv = article('.contentme');
     let description = contentDiv.html() ?? '';
 
     if (totalPages > 1) {
@@ -31,7 +32,7 @@ async function loadArticle(link) {
                 try {
                     const response = await got(`${link}?page=${i + 2}`);
                     const pageDom = load(response.body);
-                    return pageDom('.contentme2').html() ?? '';
+                    return pageDom('.contentme').html() ?? '';
                 } catch {
                     return '';
                 }
@@ -46,6 +47,4 @@ async function loadArticle(link) {
         pubDate,
         link,
     };
-}
-
-export default loadArticle;
+};

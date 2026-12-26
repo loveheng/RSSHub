@@ -1,9 +1,14 @@
-import { Route } from '@/types';
+import { load } from 'cheerio';
+import pMap from 'p-map';
+
+import type { Route } from '@/types';
 import cache from '@/utils/cache';
 import got from '@/utils/got';
-import { load } from 'cheerio';
-import { parseDate } from '@/utils/parse-date';
+import { replacePlayers } from '@/utils/sudy-cms';
+import { parseDate } from '@/utils/time';
+
 import getCookie from '../utils/pypasswaf';
+
 const host = 'http://www.graduate.nuaa.edu.cn/';
 
 const map = new Map([
@@ -36,8 +41,8 @@ export const route: Route = {
 
 async function handler(ctx) {
     const type = ctx.req.param('type');
-    const suffix = map.get(type).suffix;
-    const getDescription = Boolean(ctx.req.param('getDescription')) || false;
+    const suffix = map.get(type)!.suffix;
+    const getDescription = Boolean(ctx.req.param('getDescription'));
     const link = new URL(suffix, host).href;
     const cookie = await getCookie(host);
     const gotConfig = {
@@ -60,22 +65,26 @@ async function handler(ctx) {
             return info;
         });
 
-    const out = await Promise.all(
-        list.map(async (info) => {
+    const out = await pMap(
+        list,
+        async (info) => {
             const title = info.title || 'tzgg';
             const date = info.date;
-            const itemUrl = new URL(info.link, host).href;
-            let description = title + '<br><a href="' + itemUrl + '" target="_blank">查看原文</a>';
+            const itemUrl = new URL(info.link!, host).href;
+            let description: string | undefined;
 
             if (getDescription) {
-                description = await cache.tryGet(itemUrl, async () => {
+                description = await cache.tryGet(`nuaa:yjsy:article:body:${itemUrl}`, async () => {
                     const arr = itemUrl.split('.');
                     const pageType = arr.at(-1);
                     if (pageType === 'htm' || pageType === 'html') {
                         const response = await got(itemUrl, gotConfig);
                         const $ = load(response.data);
-                        return $('.wp_articlecontent').html() + '<br><hr /><a href="' + itemUrl + '" target="_blank">查看原文</a>';
+                        replacePlayers($);
+                        const content = $('.wp_articlecontent');
+                        return content.html() ?? undefined;
                     }
+                    return '';
                 });
             }
 
@@ -85,11 +94,12 @@ async function handler(ctx) {
                 description,
                 pubDate: parseDate(date),
             };
-        })
+        },
+        { concurrency: 3 }
     );
 
     return {
-        title: map.get(type).title,
+        title: map.get(type)!.title,
         link,
         description: '南京航空航天大学研究生院RSS',
         item: out,
