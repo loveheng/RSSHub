@@ -1,10 +1,10 @@
-import { Route } from '@/types';
-import got from '@/utils/got';
 import { load } from 'cheerio';
-import { parseDate } from '@/utils/parse-date';
+
+import type { Route } from '@/types';
+import got from '@/utils/got';
+import { parseDate } from '@/utils/time';
 
 const rootUrl = 'https://antibody-software.com';
-
 export const route: Route = {
     path: '/updates',
     categories: ['program-update'],
@@ -45,7 +45,7 @@ async function handler() {
                 $(item)
                     .find('span')
                     .text()
-                    .match(/\((.*?)\)/)[1]
+                    .match(/\((.*?)\)/)![1]
             );
 
             const description = $(item).next().html();
@@ -59,7 +59,7 @@ async function handler() {
         });
 
     return {
-        title: `WziFile - 更新日志`,
+        title: 'WizFile - 更新日志',
         link: currentUrl,
         item: items,
     };
